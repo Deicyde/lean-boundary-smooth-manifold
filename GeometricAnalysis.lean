@@ -1,1 +1,3 @@
 import GeometricAnalysis.BoundarySmooth
+import GeometricAnalysis.Spec
+import GeometricAnalysis.SpecCheck

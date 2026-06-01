@@ -16,6 +16,13 @@ All in [`GeometricAnalysis/BoundarySmooth.lean`](GeometricAnalysis/BoundarySmoot
 
 The mathematical approach follows the standard treatment (e.g. Lee, *Introduction to Smooth Manifolds*, ch. 1). No text from that book is reproduced here.
 
+## Specification / interface
+
+For quick human verification of *what* is proved (without reading the proofs):
+
+- [`GeometricAnalysis/Spec.lean`](GeometricAnalysis/Spec.lean) — a standalone (`import Mathlib`-only), one-screen interface: the key public declarations with their exact signatures and proofs elided (`sorry`). Read this to confirm the statements are the intended ones — note in particular the `[IsManifold …]` instances, which are genuine parts of the statements.
+- [`GeometricAnalysis/SpecCheck.lean`](GeometricAnalysis/SpecCheck.lean) — a compiler-enforced **drift guard**: it restates each signature and discharges it *by delegating to the real proof*. If any real signature ever changes, `SpecCheck` stops compiling and `lake build` fails — so `Spec.lean` cannot silently drift out of sync with the proofs. (This guard already caught two faithfulness bugs in an earlier hand-written spec.)
+
 ## How this was generated
 
 This formalization was produced **autonomously by [Aristotle](https://aristotle.harmonic.fun), Harmonic's automated theorem prover**, driven through a multi-agent pipeline:
