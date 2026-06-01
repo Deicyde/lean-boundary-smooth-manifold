@@ -3,9 +3,10 @@ import Mathlib
 /-!
 # Boundary of a smooth manifold with boundary
 
-We construct a `ChartedSpace` instance on the boundary `∂M` of a smooth
-manifold-with-boundary `M`, modeled on `EuclideanHalfSpace (n + 1)`,
-showing that `∂M` is a smooth `n`-manifold (without boundary).
+We construct a `ChartedSpace` and `IsManifold` instance on the boundary `∂M` of a
+C^k manifold-with-boundary `M` (for `1 ≤ k`), modeled on
+`EuclideanHalfSpace (n + 1)`, showing that `∂M` is a C^k `n`-manifold (without
+boundary).
 
 ## Strategy
 
@@ -15,13 +16,13 @@ The construction follows Lee, *Introduction to Smooth Manifolds*:
    the boundary hyperplane `{x₀ = 0}` of the half-space, which we identify with
    `ℝⁿ` via dropping the first coordinate.
 
-2. **Boundary preservation.** A smooth diffeomorphism between open subsets of the
+2. **Boundary preservation.** A C^k diffeomorphism between open subsets of the
    half-space maps boundary to boundary. The proof uses the **inverse function
    theorem** (via a local-minimum argument on the first coordinate), *not*
    topological invariance of domain.
 
 3. **Assembly.** The boundary charts form an atlas, giving a `ChartedSpace`
-   instance on the boundary.
+   and `IsManifold` instance on the boundary.
 -/
 
 noncomputable section
@@ -123,7 +124,7 @@ lemma fderiv_zero_of_maps_halfspace_to_boundary
         convert HasFDerivAt.fderiv
           (HasFDerivAt.comp p (EuclideanSpace.proj 0 |> ContinuousLinearMap.hasFDerivAt)
             hf.hasFDerivAt) |> congr_arg (fun f => f ‹_›)  using 1)
-    simp_all +decide [Function.comp, ContinuousLinearMap.comp_apply]
+    simp_all +decide [Function.comp]
   intro v
   rw [h_fderiv_zero v]
   exact IsLocalMin.fderiv_eq_zero
@@ -158,12 +159,17 @@ lemma range_hs :
     {x : EuclideanSpace ℝ (Fin (n + 1)) | 0 ≤ x 0} := by
   rw [range_modelWithCornersEuclideanHalfSpace]
 
-variable {M : Type*} [TopologicalSpace M]
+variable {k : WithTop ℕ∞}
+  {M : Type*} [TopologicalSpace M]
   [ChartedSpace (EuclideanHalfSpace (n + 1)) M]
-  [IsManifold (modelWithCornersEuclideanHalfSpace (n + 1)) ⊤ M]
+  [IsManifold (modelWithCornersEuclideanHalfSpace (n + 1)) k M]
+
+private lemma k_ne_zero (hk_le : 1 ≤ k) : k ≠ 0 :=
+  ne_of_gt (lt_of_lt_of_le (by norm_num) hk_le)
 
 /-- The transition map in E-coordinates is differentiable at interior points. -/
 private lemma transition_differentiableAt_interior
+    (hk_le : 1 ≤ k)
     (e e' : OpenPartialHomeomorph M (EuclideanHalfSpace (n + 1)))
     (he : e ∈ atlas (EuclideanHalfSpace (n + 1)) M)
     (he' : e' ∈ atlas (EuclideanHalfSpace (n + 1)) M)
@@ -176,13 +182,13 @@ private lemma transition_differentiableAt_interior
         (e.symm.trans e') ∘
         (modelWithCornersEuclideanHalfSpace (n + 1)).symm)
       q := by
-  have h_cont_diff : ContDiffOn ℝ (⊤)
+  have h_cont_diff : ContDiffOn ℝ k
       ((𝓡∂ n + 1) ∘ (e.symm ≫ₕ e') ∘ (𝓡∂ n + 1).symm :
         EuclideanSpace ℝ (Fin (n + 1)) → EuclideanSpace ℝ (Fin (n + 1)))
       ((𝓡∂ n + 1).symm ⁻¹' (e.symm ≫ₕ e').source ∩ range (𝓡∂ n + 1)) := by
-    have := ‹IsManifold (𝓡∂ n + 1) ⊤ M›.compatible he he'
+    have := ‹IsManifold (𝓡∂ n + 1) k M›.compatible he he'
     convert this.1 using 1
-  refine h_cont_diff.contDiffAt ?_ |>.differentiableAt (by norm_num)
+  refine h_cont_diff.contDiffAt ?_ |>.differentiableAt (k_ne_zero hk_le)
   exact Filter.inter_mem
     (IsOpen.mem_nhds ((e.symm ≫ₕ e').open_source.preimage (𝓡∂ n + 1).continuous_symm) hq_dom)
     (mem_interior_iff_mem_nhds.mp hq_int)
@@ -201,7 +207,6 @@ private lemma fderiv_injective_of_local_left_inverse
     (hhf : ∀ᶠ y in nhds q, h (f y) = y)
     (hfS : ∀ᶠ y in nhds q, f y ∈ S) :
     Injective (fderiv ℝ f q) := by
-  -- Since $h \circ f = id$ near $q$, and both are differentiable (f at $q$, h within $S$ at $f(q)$), by the chain rule for HasFDerivWithinAt, we have:
   have h_comp : fderivWithin ℝ h S (f q) ∘L fderiv ℝ f q = ContinuousLinearMap.id ℝ (EuclideanSpace ℝ (Fin (n + 1))) := by
     have h_chain : HasFDerivAt (h ∘ f) (fderivWithin ℝ h S (f q) ∘L fderiv ℝ f q) q := by
       apply_rules [ HasFDerivWithinAt.comp_hasFDerivAt ];
@@ -210,15 +215,13 @@ private lemma fderiv_injective_of_local_left_inverse
     exact h_chain.unique ( HasFDerivAt.congr_of_eventuallyEq ( hasFDerivAt_id q ) hhf );
   exact Function.LeftInverse.injective ( fun x => by simpa using congr_arg ( fun f => f x ) h_comp )
 
-/-
-**Boundary invariance (smooth category).** For a smooth manifold `M` modeled on
+/--
+**Boundary invariance (smooth category).** For a C^k manifold `M` modeled on
 the half-space, if `e` is any atlas chart and `x ∈ e.source` is a boundary point,
 then `I(e(x))` lies in the boundary hyperplane `{x₀ = 0}`.
-
-The proof uses the inverse function theorem (via the local-minimum-derivative argument),
-NOT topological invariance of domain.
 -/
 theorem smooth_boundary_invariant
+    (hk_le : 1 ≤ k)
     (e : OpenPartialHomeomorph M (EuclideanHalfSpace (n + 1)))
     (he : e ∈ atlas (EuclideanHalfSpace (n + 1)) M)
     (x : M) (hxs : x ∈ e.source)
@@ -228,7 +231,6 @@ theorem smooth_boundary_invariant
   set ex := chartAt (EuclideanHalfSpace (n + 1)) x with hex_def
   set q := I (e x)
   set p := I (ex x)
-  -- p is on the boundary
   have hp0 : p 0 = 0 := by
     have := hxb; rw [ModelWithCorners.IsBoundaryPoint, frontier_range_hs] at this
     simp only [mem_setOf_eq] at this
@@ -253,7 +255,7 @@ theorem smooth_boundary_invariant
       by simp only [q, I, ModelWithCorners.left_inv, e.left_inv hxs, ex];
          exact mem_chart_source _ x⟩
   have hg_diff : DifferentiableAt ℝ g q :=
-    transition_differentiableAt_interior e ex he (chart_mem_atlas _ x) hq_int hq_dom
+    transition_differentiableAt_interior hk_le e ex he (chart_mem_atlas _ x) hq_int hq_dom
   have hg_range : ∀ᶠ y in nhds q, 0 ≤ (g y) 0 := by
     apply Filter.Eventually.of_forall; intro y
     show 0 ≤ ((↑I ∘ ↑τ ∘ ↑I.symm) y).ofLp 0
@@ -261,11 +263,8 @@ theorem smooth_boundary_invariant
     rw [range_hs] at this; exact this
   have hderiv0 := fderiv_zero_of_maps_halfspace_to_boundary hg_diff (by rw [hgq]; exact hp0) hg_range
   have hns := not_surjective_of_image_in_hyperplane (fderiv ℝ g q) hderiv0
-  -- Show fderiv ℝ g q IS surjective (contradiction with hns)
-  -- First show it's injective, then use finite-dimensionality
   suffices hinj : Injective (fderiv ℝ g q) by
     exact hns ((LinearMap.injective_iff_surjective (f := (fderiv ℝ g q).toLinearMap)).mp hinj)
-  -- g has a continuous left inverse f_fwd near q, so fderiv ℝ g q is injective
   set f_fwd := (↑I ∘ ↑(ex.symm.trans e) ∘ ↑I.symm :
     EuclideanSpace ℝ (Fin (n + 1)) → EuclideanSpace ℝ (Fin (n + 1)))
   have hp_range : p ∈ Set.range I := ⟨ex x, rfl⟩
@@ -274,26 +273,22 @@ theorem smooth_boundary_invariant
       p, I, ModelWithCorners.left_inv, ex]
     exact ⟨(chartAt _ x).map_source (mem_chart_source _ x),
       by rw [(chartAt _ x).left_inv (mem_chart_source _ x)]; exact hxs⟩
-  -- f_fwd is DifferentiableWithinAt on range I at p
   have hfwd_diff : DifferentiableWithinAt ℝ f_fwd (Set.range I) p := by
-    -- By definition of `IsManifold`, the transition maps are smooth.
-    have h_smooth : ContDiffOn ℝ ⊤ f_fwd (I.symm ⁻¹' (ex.symm.trans e).source ∩ range I) := by
-      have h_smooth : (ex.symm ≫ₕ e) ∈ contDiffGroupoid ⊤ I := by
-        exact HasGroupoid.compatible ( chart_mem_atlas _ x ) he;
+    have h_smooth : ContDiffOn ℝ k f_fwd (I.symm ⁻¹' (ex.symm.trans e).source ∩ range I) := by
+      have h_smooth : (ex.symm ≫ₕ e) ∈ contDiffGroupoid k I := by
+        exact HasGroupoid.compatible (G := contDiffGroupoid k I) ( chart_mem_atlas _ x ) he;
       exact h_smooth.1;
-    have h_diff : DifferentiableOn ℝ f_fwd (I.symm ⁻¹' (ex.symm.trans e).source ∩ range I) := by
-      convert h_smooth.differentiableOn with x hx;
-      simp +decide [ DifferentiableOn ];
+    have h_diff : DifferentiableOn ℝ f_fwd (I.symm ⁻¹' (ex.symm.trans e).source ∩ range I) :=
+      h_smooth.differentiableOn (k_ne_zero hk_le)
     have := h_diff p ?_;
     · refine' this.mono_of_mem_nhdsWithin _;
       refine' Filter.inter_mem _ _;
       · refine' mem_nhdsWithin_of_mem_nhds _;
         refine' ContinuousAt.preimage_mem_nhds _ _;
         · exact I.continuous_symm.continuousAt;
-        · exact IsOpen.mem_nhds ( by exact? ) hp_dom2;
+        · exact IsOpen.mem_nhds (by exact (ex.symm ≫ₕ e).open_source) hp_dom2;
       · exact self_mem_nhdsWithin;
-    · grind
-  -- f_fwd ∘ g = id near q
+    · exact ⟨hp_dom2, ⟨ex x, rfl⟩⟩
   have hfwd_g_id : ∀ᶠ y in nhds q, f_fwd (g y) = y := by
     refine' Filter.eventually_of_mem ( Filter.inter_mem ( isOpen_interior.mem_nhds hq_int ) ( Filter.mem_of_superset ( τ.open_source.preimage ( I.continuous_symm ) |> IsOpen.mem_nhds <| by aesop ) fun y hy => hy ) ) _;
     simp +zetaDelta at *;
@@ -305,13 +300,9 @@ theorem smooth_boundary_invariant
     hfwd_g_id
     (by apply Filter.Eventually.of_forall; intro y; exact ⟨τ (I.symm y), rfl⟩)
 
-/-- Converse of `smooth_boundary_invariant`: if the image of `p` under some atlas chart
-has first coordinate zero, then `p` is a boundary point.
-
-The proof mirrors `smooth_boundary_invariant` with the roles of the two charts swapped:
-the transition from `chartAt _ p` to `e` maps an interior point (with first coord > 0)
-to the boundary (first coord = 0), yielding the same derivative-rank contradiction. -/
+/-- Converse of `smooth_boundary_invariant`. -/
 theorem isBoundaryPoint_of_chart_coord_zero
+    (hk_le : 1 ≤ k)
     (e : OpenPartialHomeomorph M (EuclideanHalfSpace (n + 1)))
     (he : e ∈ atlas (EuclideanHalfSpace (n + 1)) M)
     (p : M) (hps : p ∈ e.source)
@@ -346,7 +337,7 @@ theorem isBoundaryPoint_of_chart_coord_zero
       by simp only [q, I, ModelWithCorners.left_inv, ep.left_inv (mem_chart_source _ p)];
          exact hps⟩
   have hg_diff : DifferentiableAt ℝ g q :=
-    transition_differentiableAt_interior ep e (chart_mem_atlas _ p) he hq_int hq_dom
+    transition_differentiableAt_interior hk_le ep e (chart_mem_atlas _ p) he hq_int hq_dom
   have hg_range : ∀ᶠ y in nhds q, 0 ≤ (g y) 0 := by
     apply Filter.Eventually.of_forall; intro y
     show 0 ≤ ((↑I ∘ ↑τ ∘ ↑I.symm) y).ofLp 0
@@ -367,15 +358,14 @@ theorem isBoundaryPoint_of_chart_coord_zero
     exact ⟨e.map_source hps,
       by rw [e.left_inv hps]; exact mem_chart_source _ p⟩
   have hfwd_diff : DifferentiableWithinAt ℝ f_fwd (Set.range I) r := by
-    have h_smooth : ContDiffOn ℝ ⊤ f_fwd
+    have h_smooth : ContDiffOn ℝ k f_fwd
         (I.symm ⁻¹' (e.symm.trans ep).source ∩ range I) := by
-      have h_smooth : (e.symm ≫ₕ ep) ∈ contDiffGroupoid ⊤ I :=
-        HasGroupoid.compatible he (chart_mem_atlas _ p)
+      have h_smooth : (e.symm ≫ₕ ep) ∈ contDiffGroupoid k I :=
+        HasGroupoid.compatible (G := contDiffGroupoid k I) he (chart_mem_atlas _ p)
       exact h_smooth.1
     have h_diff : DifferentiableOn ℝ f_fwd
-        (I.symm ⁻¹' (e.symm.trans ep).source ∩ range I) := by
-      convert h_smooth.differentiableOn with x hx
-      simp +decide [DifferentiableOn]
+        (I.symm ⁻¹' (e.symm.trans ep).source ∩ range I) :=
+      h_smooth.differentiableOn (k_ne_zero hk_le)
     have := h_diff r ?_
     · exact this.mono_of_mem_nhdsWithin (Filter.inter_mem
         (mem_nhdsWithin_of_mem_nhds (ContinuousAt.preimage_mem_nhds
@@ -400,46 +390,57 @@ theorem isBoundaryPoint_of_chart_coord_zero
 
 end BoundaryInvariance
 
+
 section BoundaryCharts
 
-/-! ## Construction of boundary charts -/
+/-! ## Construction of boundary charts
 
-variable {n : ℕ} {M : Type*} [TopologicalSpace M]
+The `ChartedSpace` and `IsManifold` instances on `∂M` assume a single smoothness
+hypothesis `[IsManifold (𝓡∂ (n+1)) k M]` together with `[Fact (1 ≤ k)]`.
+The C^1 facts needed for boundary invariance are derived via `IsManifold.of_le`,
+following the pattern used in Mathlib (`Tangent.lean`).
+-/
+
+variable {n : ℕ} {k : WithTop ℕ∞} {M : Type*} [TopologicalSpace M]
   [cm : ChartedSpace (EuclideanHalfSpace (n + 1)) M]
-  [hM : IsManifold (modelWithCornersEuclideanHalfSpace (n + 1)) ⊤ M]
+  [hMk : IsManifold (modelWithCornersEuclideanHalfSpace (n + 1)) k M]
+  [hk : Fact (1 ≤ k)]
 
+include hMk hk
+
+omit hMk hk in
 /-- The extended chart at `x` maps boundary points in its source to `{x₀ = 0}`. -/
 lemma extChartAt_boundary_coord_zero
+    [IsManifold (modelWithCornersEuclideanHalfSpace (n + 1)) 1 M]
     (x : (modelWithCornersEuclideanHalfSpace (n + 1)).boundary M)
     (y : (modelWithCornersEuclideanHalfSpace (n + 1)).boundary M)
     (hy : y.1 ∈ (extChartAt (modelWithCornersEuclideanHalfSpace (n + 1)) x.1).source) :
     (extChartAt (modelWithCornersEuclideanHalfSpace (n + 1)) x.1 y.1) 0 = 0 := by
   rw [extChartAt_source] at hy
-  exact smooth_boundary_invariant
+  exact smooth_boundary_invariant le_rfl
     (chartAt (EuclideanHalfSpace (n + 1)) x.1) (chart_mem_atlas _ x.1) y.1 hy y.2
 
 /-
 If `w` is in the target of `extChartAt I x` and has `w 0 = 0`, then
 `(extChartAt I x).symm w` is a boundary point.
 -/
-private lemma isBoundaryPoint_extChartAt_symm
+omit hMk hk in private lemma isBoundaryPoint_extChartAt_symm
+    [IsManifold (modelWithCornersEuclideanHalfSpace (n + 1)) 1 M]
     (x : (modelWithCornersEuclideanHalfSpace (n + 1)).boundary M)
     (w : EuclideanSpace ℝ (Fin (n + 1)))
     (hw : w ∈ (extChartAt (modelWithCornersEuclideanHalfSpace (n + 1)) x.1).target)
     (hw0 : w 0 = 0) :
     (modelWithCornersEuclideanHalfSpace (n + 1)).IsBoundaryPoint
       ((extChartAt (modelWithCornersEuclideanHalfSpace (n + 1)) x.1).symm w) := by
-  convert isBoundaryPoint_of_chart_coord_zero ( chartAt _ x.val ) ( chart_mem_atlas _ x.val ) _ _ _;
-  · exact hM;
-  · convert hw using 1;
-    constructor <;> intro <;> simp_all +decide [ extChartAt ];
-  · simp_all +decide [ extChartAt ]
+  apply isBoundaryPoint_of_chart_coord_zero le_rfl (chartAt _ x.val) (chart_mem_atlas _ x.val)
+  · simp_all +decide [extChartAt]
+  · simp_all +decide [extChartAt]
 
 /-
 For `z` in the target of `boundaryChart`, the point `euclideanCons n z` lies in
 the target of `extChartAt I x`.
 -/
-omit hM in
+omit hMk hk in
 private lemma euclideanCons_mem_extChartAt_target
     (x : (modelWithCornersEuclideanHalfSpace (n + 1)).boundary M)
     (z : EuclideanSpace ℝ (Fin n))
@@ -450,15 +451,12 @@ private lemma euclideanCons_mem_extChartAt_target
   obtain ⟨ w, hw, rfl ⟩ := hz;
   rw [ euclideanCons_tail_of_zero ] <;> aesop
 
+omit hMk hk in
+set_option maxHeartbeats 400000 in
 open Classical in
-/-- The boundary chart at `x : ∂M`.
-
-The forward map restricts `extChartAt` to boundary points and projects to `ℝⁿ`.
-The inverse prepends `0` as the first coordinate and applies `extChartAt.symm`.
-
-The key mathematical fact—that `extChartAt` sends boundary points to `{x₀ = 0}`—is
-proved as `smooth_boundary_invariant` above using the inverse function theorem. -/
+/-- The boundary chart at `x : ∂M`. -/
 def boundaryChart
+    [IsManifold (modelWithCornersEuclideanHalfSpace (n + 1)) 1 M]
     (x : (modelWithCornersEuclideanHalfSpace (n + 1)).boundary M) :
     OpenPartialHomeomorph
       ((modelWithCornersEuclideanHalfSpace (n + 1)).boundary M)
@@ -527,21 +525,66 @@ def boundaryChart
     congr! 1;
     grind +suggestions
 
+omit hMk hk in
 /-- Every boundary point is in its boundary chart's source. -/
 lemma mem_boundaryChart_source
+    [IsManifold (modelWithCornersEuclideanHalfSpace (n + 1)) 1 M]
     (x : (modelWithCornersEuclideanHalfSpace (n + 1)).boundary M) :
-    x ∈ (boundaryChart x).source :=
-  mem_preimage.mpr (mem_extChartAt_source x.1)
+    x ∈ (boundaryChart x).source := by
+  show x.1 ∈ (extChartAt (modelWithCornersEuclideanHalfSpace (n + 1)) x.1).source
+  exact mem_extChartAt_source x.1
 
-/-- The boundary `∂M` of a smooth `(n+1)`-manifold-with-boundary is a charted space
-modeled on `ℝⁿ` (one dimension lower). -/
-instance boundaryChartedSpace :
+omit hMk hk in
+/-- The boundary `∂M` of a C^k `(n+1)`-manifold-with-boundary (for `k ≥ 1`) is a
+charted space modeled on `ℝⁿ` (one dimension lower). -/
+instance boundaryChartedSpace
+    [IsManifold (modelWithCornersEuclideanHalfSpace (n + 1)) 1 M] :
     ChartedSpace (EuclideanSpace ℝ (Fin n))
       ((modelWithCornersEuclideanHalfSpace (n + 1)).boundary M) where
   atlas := Set.range fun x => boundaryChart x
   chartAt x := boundaryChart x
   mem_chart_source x := mem_boundaryChart_source x
   chart_mem_atlas x := ⟨x, rfl⟩
+
+/-
+Helper: the boundary chart transition map is C^k on its source.
+-/
+private lemma boundaryChart_transition_contDiffOn
+    (x x' : (modelWithCornersEuclideanHalfSpace (n + 1)).boundary M) :
+    letI : IsManifold (modelWithCornersEuclideanHalfSpace (n + 1)) 1 M :=
+      IsManifold.of_le hk.out
+    ContDiffOn ℝ k (↑((boundaryChart x).symm ≫ₕ boundaryChart x'))
+      ((boundaryChart x).symm ≫ₕ boundaryChart x').source := by
+  refine' ContDiffOn.congr _ _;
+  exact fun z => ( euclideanTail n ) ( ( modelWithCornersEuclideanHalfSpace ( n + 1 ) ) ( ( chartAt ( EuclideanHalfSpace ( n + 1 ) ) x'.1 ) ( ( chartAt ( EuclideanHalfSpace ( n + 1 ) ) x.1 ).symm ( ( modelWithCornersEuclideanHalfSpace ( n + 1 ) ).symm ( euclideanCons n z ) ) ) ) );
+  · refine' ContDiff.comp_contDiffOn _ _;
+    · exact ContinuousLinearMap.contDiff _;
+    · have := hMk.compatible ( chart_mem_atlas _ x.1 ) ( chart_mem_atlas _ x'.1 );
+      refine' this.1.comp _ _;
+      · exact ( euclideanCons n |> ContinuousLinearMap.contDiff |> ContDiff.contDiffOn );
+      · intro z hz;
+        simp_all +decide [ boundaryChart ];
+        grind +suggestions;
+  · simp +decide [ boundaryChart ];
+    grind +suggestions
+
+/-- The boundary `∂M` of a C^k `(n+1)`-manifold-with-boundary is itself a C^k
+manifold (without boundary), modeled on `ℝⁿ`. -/
+instance boundaryIsManifold :
+    letI : IsManifold (modelWithCornersEuclideanHalfSpace (n + 1)) 1 M :=
+      IsManifold.of_le hk.out
+    IsManifold (modelWithCornersSelf ℝ (EuclideanSpace ℝ (Fin n))) k
+      ((modelWithCornersEuclideanHalfSpace (n + 1)).boundary M) := by
+  haveI : IsManifold (modelWithCornersEuclideanHalfSpace (n + 1)) 1 M :=
+    IsManifold.of_le hk.out
+  exact IsManifold.mk (I := modelWithCornersSelf ℝ (EuclideanSpace ℝ (Fin n)))
+    (toHasGroupoid := ⟨fun {e} {e'} he he' => by
+      obtain ⟨x, rfl⟩ := he
+      obtain ⟨x', rfl⟩ := he'
+      refine ⟨?_, ?_⟩ <;> {
+        simp only [contDiffPregroupoid, modelWithCornersSelf_coe, modelWithCornersSelf_coe_symm]
+        simpa using boundaryChart_transition_contDiffOn _ _
+      }⟩)
 
 end BoundaryCharts
 
